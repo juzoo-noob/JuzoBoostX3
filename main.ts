@@ -7,7 +7,7 @@ interface PostsData {
 function main(): void {
   let raw: string;
   try {
-    raw = fs.readFileSync('POSTS.json', 'utf-8');
+    raw = fs.readFileSync(new URL('./POSTS.json', import.meta.url), 'utf-8');
   } catch (err: any) {
     console.error(`[System Error] Failed to read POSTS.json: ${err.message}`);
     process.exit(2);
