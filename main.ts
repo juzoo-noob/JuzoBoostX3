@@ -1,83 +1,45 @@
-import * as fs from 'fs';
+import { readFileSync } from 'node:fs';
 
-interface PostsConfig {
-  posts?: unknown;
-}
+try {
+  const data = JSON.parse(readFileSync(new URL('./POSTS.json', import.meta.url), 'utf-8'));
+  const posts: unknown = data.posts;
 
-const FILE_PATH = 'POSTS.json';
-const MAX_POSTS = 4;
-const POST_REGEX = /^https:\/\/x\.com\/[A-Za-z0-9_]+\/status\/\d+$/;
-
-function main(): void {
-  console.log(`[INFO] Reading posts from ${FILE_PATH}...`);
-
-  if (!fs.existsSync(FILE_PATH)) {
-    console.error(`[ERROR] Configuration file '${FILE_PATH}' not found.`);
-    process.exit(2);
-  }
-
-  let rawData: string;
-  try {
-    rawData = fs.readFileSync(FILE_PATH, 'utf-8');
-  } catch (err) {
-    console.error(`[ERROR] Failed to read '${FILE_PATH}': ${(err as Error).message}`);
-    process.exit(2);
-  }
-
-  let parsed: PostsConfig;
-  try {
-    parsed = JSON.parse(rawData);
-  } catch (err) {
-    console.error(`[ERROR] Failed to parse JSON in '${FILE_PATH}': ${(err as Error).message}`);
-    process.exit(2);
-  }
-
-  if (!parsed || !Array.isArray(parsed.posts)) {
-    console.error(`[ERROR] Invalid JSON structure: Expected an object with a 'posts' array.`);
-    process.exit(2);
-  }
-
-  const posts = parsed.posts;
-
-  if (posts.length > MAX_POSTS) {
-    console.error(`[ERROR] Validation failed: Found ${posts.length} posts, but the maximum allowed is ${MAX_POSTS}.`);
+  if (!Array.isArray(posts)) {
+    console.error('Error: "posts" field in POSTS.json must be an array');
     process.exit(1);
   }
 
-  const seenUrls = new Set<string>();
-  const validUrls: string[] = [];
+  if (posts.length > 4) {
+    console.error(`Error: Too many posts (${posts.length} provided, maximum 4 allowed)`);
+    process.exit(1);
+  }
 
+  const seen = new Set<string>();
+  const urlRegex = /^https:\/\/x\.com\/[A-Za-z0-9_]+\/status\/\d+$/;
+
+  let validCount = 0;
   for (let i = 0; i < posts.length; i++) {
     const post = posts[i];
-
     if (typeof post !== 'string') {
-      console.error(`[ERROR] Validation failed at index ${i}: Post must be a string (got ${typeof post}).`);
+      console.error(`Error [index ${i}]: Post entry must be a string, received ${typeof post}`);
       process.exit(1);
     }
-
-    const trimmedUrl = post.trim();
-
-    if (seenUrls.has(trimmedUrl)) {
-      console.error(`[ERROR] Validation failed at index ${i}: Duplicate URL detected -> '${trimmedUrl}'`);
+    if (seen.has(post)) {
+      console.error(`Error [index ${i}]: Duplicate URL found: "${post}"`);
       process.exit(1);
     }
-    seenUrls.add(trimmedUrl);
-
-    if (!POST_REGEX.test(trimmedUrl)) {
-      console.error(`[ERROR] Validation failed at index ${i}: URL '${trimmedUrl}' does not match required format (https://x.com/USERNAME/status/ID).`);
+    if (!urlRegex.test(post)) {
+      console.error(`Error [index ${i}]: Invalid URL format: "${post}"`);
       process.exit(1);
     }
-
-    validUrls.push(trimmedUrl);
+    seen.add(post);
+    console.log(post);
+    validCount++;
   }
 
-  console.log('\n[SUCCESS] Validated X status URLs:');
-  for (const url of validUrls) {
-    console.log(`  - ${url}`);
-  }
-
-  console.log(`\n${validUrls.length} posts validated successfully.`);
-  process.exit(0);
+  console.log(`${validCount} posts validated`);
+} catch (err: unknown) {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`Error reading or parsing POSTS.json: ${message}`);
+  process.exit(1);
 }
-
-main();
