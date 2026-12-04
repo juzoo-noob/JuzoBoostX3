@@ -1,45 +1,64 @@
-import { readFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 
-try {
-  const data = JSON.parse(readFileSync(new URL('./POSTS.json', import.meta.url), 'utf-8'));
-  const posts: unknown = data.posts;
+interface PostsData {
+  posts?: unknown;
+}
 
-  if (!Array.isArray(posts)) {
-    console.error('Error: "posts" field in POSTS.json must be an array');
+function main(): void {
+  let raw: string;
+  try {
+    raw = fs.readFileSync('POSTS.json', 'utf-8');
+  } catch (err: any) {
+    console.error(`[System Error] Failed to read POSTS.json: ${err.message}`);
+    process.exit(2);
+  }
+
+  let data: PostsData;
+  try {
+    data = JSON.parse(raw);
+  } catch (err: any) {
+    console.error(`[Parse Error] Failed to parse JSON in POSTS.json: ${err.message}`);
+    process.exit(2);
+  }
+
+  if (!data || !Array.isArray(data.posts)) {
+    console.error('[Validation Error] JSON root must contain a "posts" array.');
     process.exit(1);
   }
 
+  const posts = data.posts;
+
   if (posts.length > 4) {
-    console.error(`Error: Too many posts (${posts.length} provided, maximum 4 allowed)`);
+    console.error(`[Validation Error] Too many posts. Maximum allowed is 4, but found ${posts.length} posts.`);
     process.exit(1);
   }
 
   const seen = new Set<string>();
   const urlRegex = /^https:\/\/x\.com\/[A-Za-z0-9_]+\/status\/\d+$/;
 
-  let validCount = 0;
   for (let i = 0; i < posts.length; i++) {
-    const post = posts[i];
-    if (typeof post !== 'string') {
-      console.error(`Error [index ${i}]: Post entry must be a string, received ${typeof post}`);
+    const item = posts[i];
+
+    if (typeof item !== 'string') {
+      console.error(`[Validation Error] Post at index ${i} (1-based: ${i + 1}) is not a string.`);
       process.exit(1);
     }
-    if (seen.has(post)) {
-      console.error(`Error [index ${i}]: Duplicate URL found: "${post}"`);
+
+    if (seen.has(item)) {
+      console.error(`[Validation Error] Duplicate URL found at index ${i} (1-based: ${i + 1}): "${item}"`);
       process.exit(1);
     }
-    if (!urlRegex.test(post)) {
-      console.error(`Error [index ${i}]: Invalid URL format: "${post}"`);
+    seen.add(item);
+
+    if (!urlRegex.test(item)) {
+      console.error(`[Validation Error] Invalid URL format at index ${i} (1-based: ${i + 1}): "${item}"`);
       process.exit(1);
     }
-    seen.add(post);
-    console.log(post);
-    validCount++;
+
+    console.log(item);
   }
 
-  console.log(`${validCount} posts validated`);
-} catch (err: unknown) {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`Error reading or parsing POSTS.json: ${message}`);
-  process.exit(1);
+  console.log(`${posts.length} posts validated`);
 }
+
+main();
